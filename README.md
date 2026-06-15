@@ -13,9 +13,15 @@ Built and tested for private servers such as **UltimoWow**.
 - 💾 **Persistent** — records are stored per character and survive logouts/reloads.
 - 🪟 **Movable window** — drag it anywhere; position is remembered.
 
+## Download
+
+➡️ **[Download the latest release](https://github.com/AgustinToval/SpeedrunTimer/releases/latest)** — grab `SpeedrunTimer.zip` from the assets.
+
+All releases are listed on the [Releases page](https://github.com/AgustinToval/SpeedrunTimer/releases).
+
 ## Installation
 
-1. Download the latest `SpeedrunTimer.zip` from the [Releases](../../releases) page.
+1. Download `SpeedrunTimer.zip` from the [latest release](https://github.com/AgustinToval/SpeedrunTimer/releases/latest).
 2. Extract it so that the folder lands here:
    ```
    World of Warcraft\Interface\AddOns\SpeedrunTimer\
