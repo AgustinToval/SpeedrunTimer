@@ -67,14 +67,33 @@ end
 -- Timer control
 --------------------------------------------------------------------------- --
 
+-- A saved run older than this (seconds) is considered abandoned, not resumed.
+local RESUME_LIMIT = 3 * 60 * 60
+
 local function StartRun(key, nice)
     running    = true
     startTime  = GetTime()
     elapsed    = 0
     currentKey  = key
     currentName = nice
+    -- Persist the run so a /reload or relog can pick it back up. time() is an
+    -- absolute timestamp, so this survives a full client restart too.
+    SpeedrunTimerDB.active = { key = key, name = nice, startEpoch = time() }
     UI:Refresh()
     Print("Started timing |cffffd100" .. nice .. "|r.")
+end
+
+-- Continue a run that was interrupted by a /reload or relog.
+local function ResumeRun(active)
+    running     = true
+    currentKey  = active.key
+    currentName = active.name
+    local already = time() - active.startEpoch
+    startTime   = GetTime() - already
+    elapsed     = 0
+    UI:Refresh()
+    Print("Resumed |cffffd100" .. (active.name or "run")
+          .. "|r at " .. FormatTime(already) .. ".")
 end
 
 -- Stops the run and records the result against your personal best.
@@ -82,6 +101,7 @@ local function FinishRun()
     if not running then return end
     running = false
     elapsed = GetTime() - startTime
+    SpeedrunTimerDB.active = nil
 
     local key  = currentKey
     local nice = currentName or "this dungeon"
@@ -125,6 +145,7 @@ local function ResetRun()
     running = false
     elapsed = 0
     startTime = 0
+    SpeedrunTimerDB.active = nil
     UI:Refresh()
 end
 
@@ -373,11 +394,20 @@ events:SetScript("OnEvent", function(self, event, arg1)
 
         if key then
             -- We are in a dungeon.
-            if not running then
-                StartRun(key, nice)
-            elseif key ~= currentKey then
-                -- Walked into a different dungeon without finishing: restart.
-                StartRun(key, nice)
+            if running then
+                if key ~= currentKey then
+                    -- Walked into a different dungeon without finishing: restart.
+                    StartRun(key, nice)
+                end
+            else
+                local active = SpeedrunTimerDB.active
+                if active and active.key == key
+                   and (time() - active.startEpoch) < RESUME_LIMIT then
+                    -- Came back after a /reload or relog: keep the same run going.
+                    ResumeRun(active)
+                else
+                    StartRun(key, nice)
+                end
             end
         else
             -- We left the dungeon. If a run was active, record it.

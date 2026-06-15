@@ -2,7 +2,7 @@
 ## Title: Speedrun Timer
 ## Notes: Times your dungeon runs and compares them to your personal records.
 ## Author: agntoval
-## Version: 1.0.0
+## Version: 1.1.0
 ## SavedVariables: SpeedrunTimerDB
 
 SpeedrunTimer.lua
