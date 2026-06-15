@@ -20,6 +20,7 @@ local currentName = nil      -- pretty name shown in the UI
 
 -- Forward declarations
 local UI
+local ToggleRecords
 
 --------------------------------------------------------------------------- --
 -- Helpers
@@ -115,6 +116,9 @@ local function FinishRun()
     end
 
     UI:Refresh()
+    if SpeedrunTimerRecords and SpeedrunTimerRecords:IsShown() then
+        SpeedrunTimerRecords:Update()
+    end
 end
 
 local function ResetRun()
@@ -129,8 +133,8 @@ end
 --------------------------------------------------------------------------- --
 
 UI = CreateFrame("Frame", "SpeedrunTimerFrame", UIParent)
-UI:SetWidth(220)
-UI:SetHeight(74)
+UI:SetWidth(176)
+UI:SetHeight(94)
 UI:SetPoint("CENTER", 0, 200)
 UI:SetMovable(true)
 UI:EnableMouse(true)
@@ -150,16 +154,151 @@ UI:SetScript("OnDragStop", function(self)
 end)
 
 UI.title = UI:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-UI.title:SetPoint("TOP", 0, -8)
+UI.title:SetPoint("TOP", 0, -7)
+UI.title:SetWidth(160)
 UI.title:SetText("Speedrun Timer")
 
-UI.timer = UI:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-UI.timer:SetPoint("TOP", UI.title, "BOTTOM", 0, -4)
+UI.timer = UI:CreateFontString(nil, "OVERLAY")
+UI.timer:SetFont("Fonts\\FRIZQT__.TTF", 18, "OUTLINE")
+UI.timer:SetPoint("TOP", UI.title, "BOTTOM", 0, -2)
 UI.timer:SetText("0:00.0")
 
 UI.record = UI:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-UI.record:SetPoint("BOTTOM", 0, 8)
+UI.record:SetPoint("BOTTOM", 0, 30)
 UI.record:SetText("No record yet")
+
+-- Control buttons ---------------------------------------------------------- --
+local function MakeButton(width, label)
+    local b = CreateFrame("Button", nil, UI, "UIPanelButtonTemplate")
+    b:SetWidth(width)
+    b:SetHeight(18)
+    b:SetText(label)
+    return b
+end
+
+local startBtn = MakeButton(40, "Start")
+startBtn:SetPoint("BOTTOMLEFT", 5, 8)
+startBtn:SetScript("OnClick", function()
+    local key, nice = GetDungeonInfo()
+    if key then
+        StartRun(key, nice)
+    else
+        StartRun("manual", "Manual run")
+    end
+end)
+
+local stopBtn = MakeButton(38, "Stop")
+stopBtn:SetPoint("LEFT", startBtn, "RIGHT", 2, 0)
+stopBtn:SetScript("OnClick", function() FinishRun() end)
+
+local resetBtn = MakeButton(42, "Reset")
+resetBtn:SetPoint("LEFT", stopBtn, "RIGHT", 2, 0)
+resetBtn:SetScript("OnClick", function()
+    ResetRun()
+    Print("Timer reset.")
+end)
+
+local recordsBtn = MakeButton(30, "PB")
+recordsBtn:SetPoint("LEFT", resetBtn, "RIGHT", 2, 0)
+recordsBtn:SetScript("OnClick", function() ToggleRecords() end)
+
+--------------------------------------------------------------------------- --
+-- Records window
+--------------------------------------------------------------------------- --
+
+local Records = CreateFrame("Frame", "SpeedrunTimerRecords", UIParent)
+Records:SetWidth(340)
+Records:SetHeight(300)
+Records:SetPoint("CENTER")
+Records:SetFrameStrata("DIALOG")
+Records:SetMovable(true)
+Records:EnableMouse(true)
+Records:EnableMouseWheel(true)
+Records:RegisterForDrag("LeftButton")
+Records:SetBackdrop({
+    bgFile   = "Interface\\DialogFrame\\UI-DialogBox-Background",
+    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+    tile = true, tileSize = 32, edgeSize = 32,
+    insets = { left = 11, right = 12, top = 12, bottom = 11 },
+})
+Records:SetScript("OnDragStart", Records.StartMoving)
+Records:SetScript("OnDragStop", Records.StopMovingOrSizing)
+Records:Hide()
+
+local rTitle = Records:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+rTitle:SetPoint("TOP", 0, -16)
+rTitle:SetText("Speedrun Records")
+
+local rClose = CreateFrame("Button", nil, Records, "UIPanelCloseButton")
+rClose:SetPoint("TOPRIGHT", -8, -8)
+
+local rHeadL = Records:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+rHeadL:SetPoint("TOPLEFT", 20, -40)
+rHeadL:SetText("Dungeon")
+local rHeadR = Records:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+rHeadR:SetPoint("TOPRIGHT", -20, -40)
+rHeadR:SetText("Best  /  Last  /  Runs")
+
+local VISIBLE_ROWS = 11
+local rowOffset = 0
+local rows = {}
+for i = 1, VISIBLE_ROWS do
+    local y = -54 - (i - 1) * 20
+    local name = Records:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    name:SetPoint("TOPLEFT", 20, y)
+    name:SetWidth(150)
+    name:SetJustifyH("LEFT")
+    local info = Records:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    info:SetPoint("TOPRIGHT", -20, y)
+    info:SetWidth(150)
+    info:SetJustifyH("RIGHT")
+    rows[i] = { name = name, info = info }
+end
+
+local rEmpty = Records:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+rEmpty:SetPoint("CENTER", 0, -10)
+rEmpty:SetText("No records yet. Go run a dungeon!")
+rEmpty:Hide()
+
+function Records:Update()
+    local list = {}
+    for _, rec in pairs(SpeedrunTimerDB.records) do
+        list[#list + 1] = rec
+    end
+    table.sort(list, function(a, b) return a.name < b.name end)
+
+    if #list == 0 then rEmpty:Show() else rEmpty:Hide() end
+
+    local maxOffset = math.max(0, #list - VISIBLE_ROWS)
+    if rowOffset > maxOffset then rowOffset = maxOffset end
+    if rowOffset < 0 then rowOffset = 0 end
+
+    for i = 1, VISIBLE_ROWS do
+        local rec = list[i + rowOffset]
+        if rec then
+            rows[i].name:SetText(rec.name)
+            rows[i].info:SetText(string.format("%s  /  %s  /  %d",
+                FormatTime(rec.best), FormatTime(rec.last), rec.runs))
+        else
+            rows[i].name:SetText("")
+            rows[i].info:SetText("")
+        end
+    end
+end
+
+Records:SetScript("OnMouseWheel", function(self, delta)
+    rowOffset = rowOffset - delta
+    self:Update()
+end)
+
+ToggleRecords = function()
+    if Records:IsShown() then
+        Records:Hide()
+    else
+        Records:Update()
+        Records:Show()
+    end
+end
 
 function UI:Refresh()
     if currentName then
